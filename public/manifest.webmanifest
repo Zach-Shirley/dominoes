@@ -1,0 +1,7 @@
+{ "name": "Dominoes", "short_name": "Dominoes", "description": "Block and Draw dominoes with a double-six set, 2 to 4 players with bots.", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any",
+  "background_color": "#06100f", "theme_color": "#06100f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" } ] }

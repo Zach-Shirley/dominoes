@@ -2,13 +2,19 @@ import './style.css';
 import { type Round, type Tile, type Variant, type Level, type Placed, deal, legalPlays, play as enginePlay, pass as enginePass, drawTile, canDraw, mustPass, botChoose, ends, tileId, pips, sameTile } from './engine';
 import { play, unlock, getPrefs, setMusic, setSfx } from './audio-game';
 
-interface Settings { variant: Variant; players: number; level: Level; target: number }
+interface Settings { variant: Variant; players: number; level: Level; target: number; hot: boolean }
 const SKEY = 'dominoes.settings', RKEY = 'dominoes.record';
-const settings: Settings = { variant: 'draw', players: 2, level: 'medium', target: 100, ...JSON.parse(localStorage.getItem(SKEY) || '{}') };
+const settings: Settings = { variant: 'draw', players: 2, level: 'medium', target: 100, hot: false, ...JSON.parse(localStorage.getItem(SKEY) || '{}') };
 const record: { w: number; l: number } = { w: 0, l: 0, ...JSON.parse(localStorage.getItem(RKEY) || '{}') };
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
-const NAMES = ['You', 'Ada', 'Bo', 'Cy'];
+const BOT_NAMES = ['You', 'Ada', 'Bo', 'Cy'];
+let NAMES = BOT_NAMES;
+const hot = () => settings.hot && settings.players === 2;
+const isHuman = (p: number) => p === 0 || (hot() && p === 1);
+/** whose hand is on screen: the player to move in hot-seat, otherwise you */
+const viewer = () => (hot() ? round.turn : 0);
+let coverKey = '';
 
 let round: Round;
 let scores: number[] = [];
@@ -100,7 +106,7 @@ function tileInner(a: number, b: number, horizontal: boolean) {
 
 // ---------- flow ----------
 function startMatch() {
-  gen++; scores = Array(settings.players).fill(0); matchOver = false; started = true;
+  gen++; NAMES = hot() ? ['Player 1', 'Player 2'] : BOT_NAMES; scores = Array(settings.players).fill(0); matchOver = false; started = true;
   newRound();
 }
 function newRound(forceStarter?: number) {
@@ -120,13 +126,17 @@ async function step() {
   while (!round.over) {
     if (myGen !== gen) return;
     const p = round.turn;
-    const human = p === 0;
+    const human = isHuman(p);
     // opening tile is automatic
     if (!round.chain.length) {
       busy = true; render(); await sleep(human ? 650 : 750); if (myGen !== gen) return;
       commit(legalPlays(round)[0]); continue;
     }
     if (human) {
+      if (hot()) {
+        const key = `${round.turn}:${round.chain.length}:${round.passes}`;
+        if (coverKey !== key) { busy = true; render(); $('cover-name').textContent = NAMES[p]; $('cover').hidden = false; return; }
+      }
       if (legalPlays(round).length) { busy = false; render(); return; }       // wait for the player
       if (canDraw(round)) { busy = false; render(); return; }                  // player presses Draw
       busy = true; render(); banner('No tiles: pass'); play('pass'); await sleep(1000); if (myGen !== gen) return;
@@ -154,10 +164,10 @@ function endRound() {
   const top = Math.max(...scores);
   matchOver = top >= target;
   const winners = scores.flatMap((s, i) => (s === top ? [i] : []));
-  const title = w === null ? 'Round tied' : w === 0 ? (round.blocked ? 'Blocked, and you win it' : 'You went out!') : round.blocked ? `Blocked: ${NAMES[w]} wins it` : `${NAMES[w]} went out`;
-  $('res-title').textContent = matchOver ? (winners.length === 1 && winners[0] === 0 ? 'You win the match!' : winners.length === 1 ? `${NAMES[winners[0]]} wins the match` : 'Match tied: play on') : title;
+  const title = w === null ? 'Round tied' : w === 0 && !hot() ? (round.blocked ? 'Blocked, and you win it' : 'You went out!') : round.blocked ? `Blocked: ${NAMES[w]} wins it` : `${NAMES[w]} went out`;
+  $('res-title').textContent = matchOver ? (winners.length === 1 && winners[0] === 0 && !hot() ? 'You win the match!' : winners.length === 1 ? `${NAMES[winners[0]]} wins the match` : 'Match tied: play on') : title;
   if (matchOver && winners.length > 1) matchOver = false;
-  $('res-sub').textContent = w === null ? 'No points this round.' : `${w === 0 ? 'You collect' : NAMES[w] + ' collects'} ${round.gain} point${round.gain === 1 ? '' : 's'}.`;
+  $('res-sub').textContent = w === null ? 'No points this round.' : `${w === 0 && !hot() ? 'You collect' : NAMES[w] + ' collects'} ${round.gain} point${round.gain === 1 ? '' : 's'}.`;
   $('res-hands').innerHTML = round.hands.map((h, i) => `<div class="r${i === w ? ' win' : ''}"><span class="n">${NAMES[i]} · ${h.reduce((s, t) => s + pips(t), 0)}</span>${h.map(t => tileSvg(t.a, t.b, true)).join('') || '<span>out!</span>'}</div>`).join('');
   $('res-scores').textContent = scores.map((s, i) => `${NAMES[i]} ${s}`).join(' · ') + ` · to ${target}`;
   $('next').textContent = matchOver ? 'New match' : 'Next round';
@@ -177,20 +187,19 @@ $('res-menu').addEventListener('click', () => { $('result').hidden = true; openM
 // ---------- rendering ----------
 function render() {
   const turn = round.turn;
-  const human = turn === 0 && !round.over && !busy;
+  const human = isHuman(turn) && !round.over && !busy;
   // opponents
-  $('opps').innerHTML = round.hands.slice(1).map((h, i) => {
-    const p = i + 1;
+  $('opps').innerHTML = round.hands.map((h, p) => ({ h, p })).filter(x => x.p !== viewer()).map(({ h, p }) => {
     return `<div class="opp${turn === p && !round.over ? ' turn' : ''}"><b>${NAMES[p]}</b><div class="backs">${h.slice(0, 9).map(() => '<span class="back"></span>').join('')}</div><small>${h.length} tile${h.length === 1 ? '' : 's'}</small></div>`;
   }).join('');
   // status
   const st = $('status');
-  st.textContent = round.over ? 'Round over' : turn === 0 ? (!round.chain.length ? 'You open…' : legalPlays(round).length ? (selected ? 'Choose an end' : 'Your turn') : canDraw(round) ? 'Nothing fits: draw a tile' : 'No move') : `${NAMES[turn]} is thinking…`;
+  st.textContent = round.over ? 'Round over' : isHuman(turn) ? (!round.chain.length ? `${hot() ? NAMES[turn] : 'You'} open…` : legalPlays(round).length ? (selected ? 'Choose an end' : 'Your turn') : canDraw(round) ? 'Nothing fits: draw a tile' : 'No move') : `${NAMES[turn]} is thinking…`;
   $('yard').textContent = settings.variant === 'draw' ? `Boneyard ${round.boneyard.length}` : 'Block game';
-  $('scores').textContent = scores.map((s, i) => `${i === 0 ? 'You' : NAMES[i]} ${s}`).join(' · ') + ` / ${settings.target}`;
+  $('scores').textContent = scores.map((s, i) => `${i === 0 && !hot() ? 'You' : NAMES[i]} ${s}`).join(' · ') + ` / ${settings.target}`;
   // hand
   const playable = new Set(human ? legalPlays(round).map(p => tileId(p.tile)) : []);
-  const hand = round.hands[0].slice().sort((a, b) => pips(a) - pips(b) || a.a - b.a);
+  const hand = round.hands[viewer()].slice().sort((a, b) => pips(a) - pips(b) || a.a - b.a);
   $('hand').innerHTML = hand.map(t => {
     const id = tileId(t), can = playable.has(id) && round.chain.length > 0;
     const sel = selected && sameTile(selected, t);
@@ -206,8 +215,8 @@ $('hand').addEventListener('click', e => {
   unlock(); tryTile(Number(b.dataset.id));
 });
 function tryTile(id: number) {
-  if (busy || round.over || round.turn !== 0 || !round.chain.length) return;
-  const t = round.hands[0].find(x => tileId(x) === id); if (!t) return;
+  if (busy || round.over || !isHuman(round.turn) || !round.chain.length) return;
+  const t = round.hands[viewer()].find(x => tileId(x) === id); if (!t) return;
   const plays = legalPlays(round).filter(p => sameTile(p.tile, t));
   if (!plays.length) { play('illegal'); banner('That tile does not fit'); return; }
   const e = ends(round)!;
@@ -222,7 +231,7 @@ $('chain').addEventListener('click', e => {
   commit({ tile: selected, side }); void step();
 });
 $('draw').addEventListener('click', () => {
-  if (busy || !canDraw(round) || round.turn !== 0) return;
+  if (busy || !canDraw(round) || !isHuman(round.turn)) return;
   unlock(); round = drawTile(round); play('draw'); render();
   if (legalPlays(round).length === 0 && !canDraw(round)) void step();
 });
@@ -254,9 +263,11 @@ function seg(id: string, key: keyof Settings, parse: (v: string) => unknown = v 
   return sync;
 }
 const num = (v: string) => Number(v);
-const syncs = [seg('seg-variant', 'variant'), seg('seg-players', 'players', num), seg('seg-level', 'level'), seg('seg-target', 'target', num)];
+const syncs = [seg('seg-variant', 'variant'), seg('seg-players', 'players', num), seg('seg-hot', 'hot', v => v === 'true'), seg('seg-level', 'level'), seg('seg-target', 'target', num)];
 function refreshMenu() {
   syncs.forEach(f => f());
+  $('hot-wrap').hidden = settings.players !== 2;
+  $('level-wrap').hidden = hot();
   $('play').textContent = started ? 'New match with these settings' : 'Deal';
   $('records').textContent = record.w + record.l ? `Matches: ${record.w} won · ${record.l} lost` : (settings.variant === 'draw' && settings.players === 4 ? 'With 4 players all 28 tiles are dealt, so there is nothing to draw.' : '');
   const pr = getPrefs();
@@ -279,4 +290,5 @@ if (!localStorage.getItem('dominoes.seenHow')) $('how').hidden = false;
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
 }
+$('cover-go').addEventListener('click', () => { coverKey = `${round.turn}:${round.chain.length}:${round.passes}`; $('cover').hidden = true; busy = false; void step(); });
 (window as unknown as Record<string, unknown>).__dom = { get round() { return round; }, get scores() { return scores; }, get busy() { return busy; }, tryTile, settings };

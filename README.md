@@ -15,6 +15,10 @@ Double-six dominoes in a dark, glossy style. **Block** and **Draw** variants, 2 
 - **Draw:** with nothing to play you draw from the boneyard until something fits (with 4 players all 28 tiles are dealt, so nothing is left to draw). **Block:** you pass.
 - Go out to win the round and score all the pips left in the other hands. If everyone is stuck, the lowest hand wins the difference. First to the target wins the match.
 
+## Two humans, one device
+
+With 2 players choose "Friend (pass the device)": a cover screen hides each hand until the next player taps to reveal theirs.
+
 ## Bots
 
 - **Easy:** random legal play.

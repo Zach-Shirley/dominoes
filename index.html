@@ -39,18 +39,25 @@
           <button type="button" data-v="block" aria-pressed="false">Block</button>
           <button type="button" data-v="draw" aria-pressed="true">Draw</button>
         </div>
-        <div class="label">Players (you + bots)</div>
+        <div class="label">Players</div>
         <div class="seg" id="seg-players">
           <button type="button" data-v="2" aria-pressed="true">2</button>
           <button type="button" data-v="3" aria-pressed="false">3</button>
           <button type="button" data-v="4" aria-pressed="false">4</button>
         </div>
-        <div class="label">Bots</div>
+        <div id="hot-wrap">
+          <div class="label">Opponent</div>
+          <div class="seg" id="seg-hot">
+            <button type="button" data-v="false" aria-pressed="true">Bot</button>
+            <button type="button" data-v="true" aria-pressed="false">Friend (pass the device)</button>
+          </div>
+        </div>
+        <div id="level-wrap"><div class="label">Bots</div>
         <div class="seg" id="seg-level">
           <button type="button" data-v="easy" aria-pressed="false">Easy</button>
           <button type="button" data-v="medium" aria-pressed="true">Medium</button>
           <button type="button" data-v="hard" aria-pressed="false">Hard</button>
-        </div>
+        </div></div>
         <div class="label">Play to</div>
         <div class="seg" id="seg-target">
           <button type="button" data-v="50" aria-pressed="false">50</button>
@@ -80,6 +87,14 @@
           <li>If a tile fits both ends, tap it, then tap the glowing end where it should go.</li>
         </ol>
         <button class="btn primary" id="how-close" type="button">Got it</button>
+      </div>
+    </section>
+
+    <section class="overlay cover" id="cover" hidden>
+      <div class="panel">
+        <h2 id="cover-name"></h2>
+        <p class="tag">Pass the device. Tap when only this player is looking.</p>
+        <button class="btn primary" id="cover-go" type="button">Show my tiles</button>
       </div>
     </section>
 

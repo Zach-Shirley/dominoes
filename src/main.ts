@@ -194,7 +194,8 @@ function render() {
   }).join('');
   // status
   const st = $('status');
-  st.textContent = round.over ? 'Round over' : isHuman(turn) ? (!round.chain.length ? `${hot() ? NAMES[turn] : 'You'} open…` : legalPlays(round).length ? (selected ? 'Choose an end' : 'Your turn') : canDraw(round) ? 'Nothing fits: draw a tile' : 'No move') : `${NAMES[turn]} is thinking…`;
+  const covered = hot() && !$('cover').hidden;
+  st.textContent = covered ? `Pass the device to ${NAMES[turn]}` : round.over ? 'Round over' : isHuman(turn) ? (!round.chain.length ? `${hot() ? NAMES[turn] : 'You'} open…` : legalPlays(round).length ? (selected ? 'Choose an end' : 'Your turn') : canDraw(round) ? 'Nothing fits: draw a tile' : 'Nothing fits: passing') : `${NAMES[turn]} is thinking…`;
   $('yard').textContent = settings.variant === 'draw' ? `Boneyard ${round.boneyard.length}` : 'Block game';
   $('scores').textContent = scores.map((s, i) => `${i === 0 && !hot() ? 'You' : NAMES[i]} ${s}`).join(' · ') + ` / ${settings.target}`;
   // hand
@@ -208,6 +209,30 @@ function render() {
   $('draw').hidden = !(human && canDraw(round));
   $('pass').hidden = true;
   renderChain(true);
+  save();
+}
+
+// ---------- resume after reload ----------
+const GKEY = 'dominoes.game';
+let restored = false;
+function save() {
+  if (!started || !round) return;
+  if (round.over) { localStorage.removeItem(GKEY); return; }
+  try {
+    const r = { ...round, missing: round.missing.map(m => [...m]) };
+    localStorage.setItem(GKEY, JSON.stringify({ r, scores, snap: { variant: settings.variant, players: settings.players, level: settings.level, target: settings.target, hot: settings.hot } }));
+  } catch { /* storage full or blocked */ }
+}
+function restore() {
+  try {
+    const raw = localStorage.getItem(GKEY); if (!raw) return;
+    const g = JSON.parse(raw);
+    Object.assign(settings, g.snap);
+    round = { ...g.r, missing: g.r.missing.map((m: number[]) => new Set(m)) };
+    scores = g.scores; NAMES = hot() ? ['Player 1', 'Player 2'] : BOT_NAMES;
+    started = true; restored = true; busy = true; coverKey = '';
+    $('app').hidden = false; render();
+  } catch { localStorage.removeItem(GKEY); }
 }
 
 $('hand').addEventListener('click', e => {
@@ -277,7 +302,7 @@ function refreshMenu() {
 }
 function openMenu() { refreshMenu(); $('resume').hidden = !started; $('menu').hidden = false; ($('play') as HTMLElement).focus(); }
 $('menu-btn').addEventListener('click', openMenu);
-$('resume').addEventListener('click', () => { $('menu').hidden = true; });
+$('resume').addEventListener('click', () => { $('menu').hidden = true; if (restored) { restored = false; busy = false; void step(); } });
 $('play').addEventListener('click', () => { unlock(); play('click'); $('menu').hidden = true; $('app').hidden = false; startMatch(); localStorage.setItem('dominoes.seenHow', '1'); });
 $('how-btn').addEventListener('click', () => { $('how').hidden = false; });
 $('how-close').addEventListener('click', () => { $('how').hidden = true; });
@@ -285,6 +310,7 @@ $('music').addEventListener('click', () => { unlock(); setMusic(!getPrefs().musi
 $('sfx').addEventListener('click', () => { unlock(); setSfx(!getPrefs().sfx); play('click'); refreshMenu(); });
 $('snd').addEventListener('click', () => { unlock(); const on = getPrefs().music || getPrefs().sfx; setMusic(!on); setSfx(!on); refreshMenu(); });
 
+restore();
 openMenu();
 if (!localStorage.getItem('dominoes.seenHow')) $('how').hidden = false;
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

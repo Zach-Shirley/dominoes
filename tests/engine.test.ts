@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fullSet, deal, legalPlays, play, pass, drawTile, canDraw, mustPass, botChoose, ends, tileId, pips, type Round, type Variant, type Level } from '../src/engine';
+import { type Tile, fullSet, deal, legalPlays, play, pass, drawTile, canDraw, mustPass, botChoose, ends, tileId, pips, type Round, type Variant, type Level } from '../src/engine';
 
 function seeded(seed: number) { let a = seed; return () => { a = (a * 1664525 + 1013904223) % 4294967296; return a / 4294967296; }; }
 
@@ -125,5 +125,28 @@ describe('all fives', () => {
       expect(r.over).toBe(true);
       if (r.winner !== null) expect(r.gain % 5).toBe(0);
     }
+  });
+});
+
+describe('all fives end sums (hand-built chain)', () => {
+  it('counts doubles at the ends as both halves and banks only multiples of five', () => {
+    const hand = (t: [number, number][]) => t.map(([a, b]) => ({ a, b }));
+    let r = deal(2, 'fives', seeded(5));
+    r = { ...r, boneyard: [], chain: [], left: [], right: [], passes: 0, turn: 0, bank: [0, 0], over: false,
+      hands: [hand([[6, 6], [4, 4], [5, 5], [2, 3]]), hand([[6, 4], [5, 6], [3, 5], [1, 1]])] };
+    const seq: [number, Tile, 'start' | 'left' | 'right', number, number][] = [
+      [0, { a: 6, b: 6 }, 'start', 12, 0],   // lone tile: 6+6, not a multiple of five
+      [1, { a: 6, b: 4 }, 'right', 16, 0],   // 6-6 double (12) + 4
+      [0, { a: 4, b: 4 }, 'right', 20, 20],  // 12 + double 4-4 (8) = 20
+      [1, { a: 5, b: 6 }, 'left', 13, 0],    // 5 + 8
+      [0, { a: 5, b: 5 }, 'left', 18, 0],    // 10 + 8
+      [1, { a: 3, b: 5 }, 'left', 11, 0],    // 3 + 8
+    ];
+    for (const [who, tile, side, sum, banked] of seq) {
+      expect(r.turn).toBe(who);
+      r = play(r, { tile, side });
+      expect(endsSum(r)).toBe(sum); expect(r.lastScore).toBe(banked);
+    }
+    expect(r.bank).toEqual([20, 0]);
   });
 });

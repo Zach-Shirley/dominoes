@@ -107,3 +107,23 @@ describe('whole games', () => {
   });
   it('pips helper', () => { expect(pips({ a: 4, b: 6 })).toBe(10); });
 });
+
+import { endsSum } from '../src/engine';
+describe('all fives', () => {
+  it('scores when the open ends add to a multiple of five', () => {
+    let r = deal(2, 'fives', seeded(3));
+    r = { ...r, hands: [[{ a: 5, b: 5 }, { a: 5, b: 0 }, { a: 1, b: 2 }], [{ a: 5, b: 3 }, { a: 4, b: 4 }]], turn: 0, chain: [], left: [], right: [], boneyard: [] };
+    r = play(r, { tile: { a: 5, b: 5 }, side: 'start' });
+    expect(endsSum(r)).toBe(10); expect(r.bank[0]).toBe(10);
+    r = play(r, { tile: { a: 5, b: 3 }, side: 'left' });          // ends: 3 and the 5-5 double (10) -> 13, no score
+    expect(r.lastScore).toBe(0); expect(endsSum(r)).toBe(13);
+  });
+  it('rounds the winner\'s hand points to the nearest five and all whole games finish', () => {
+    const rnd = seeded(11);
+    for (let g = 0; g < 30; g++) {
+      const r = playOut(deal(3, 'fives', rnd), ['medium'], rnd);
+      expect(r.over).toBe(true);
+      if (r.winner !== null) expect(r.gain % 5).toBe(0);
+    }
+  });
+});

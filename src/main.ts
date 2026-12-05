@@ -153,12 +153,15 @@ async function step() {
 }
 function commit(p: { tile: Tile; side: 'start' | 'left' | 'right' }) {
   lastPlacedId = tileId(p.tile); selected = null;
+  const who = round.turn;
   round = enginePlay(round, p);
   play('clack'); render();
+  if (round.lastScore > 0) { banner(`${hot() || who !== 0 ? NAMES[who] : 'You'} scored ${round.lastScore}!`, '#ffd84d'); play('win'); }
 }
 
 function endRound() {
   const w = round.winner;
+  round.bank.forEach((b, i) => { scores[i] += b; });
   if (w !== null) scores[w] += round.gain;
   const target = settings.target;
   const top = Math.max(...scores);
@@ -167,7 +170,7 @@ function endRound() {
   const title = w === null ? 'Round tied' : w === 0 && !hot() ? (round.blocked ? 'Blocked, and you win it' : 'You went out!') : round.blocked ? `Blocked: ${NAMES[w]} wins it` : `${NAMES[w]} went out`;
   $('res-title').textContent = matchOver ? (winners.length === 1 && winners[0] === 0 && !hot() ? 'You win the match!' : winners.length === 1 ? `${NAMES[winners[0]]} wins the match` : 'Match tied: play on') : title;
   if (matchOver && winners.length > 1) matchOver = false;
-  $('res-sub').textContent = w === null ? 'No points this round.' : `${w === 0 && !hot() ? 'You collect' : NAMES[w] + ' collects'} ${round.gain} point${round.gain === 1 ? '' : 's'}.`;
+  $('res-sub').textContent = w === null ? 'No points this round.' : `${w === 0 && !hot() ? 'You collect' : NAMES[w] + ' collects'} ${round.gain} point${round.gain === 1 ? '' : 's'}${round.variant === 'fives' ? ' for the hands, plus any fives scored during play' : ''}.`;
   $('res-hands').innerHTML = round.hands.map((h, i) => `<div class="r${i === w ? ' win' : ''}"><span class="n">${NAMES[i]} · ${h.reduce((s, t) => s + pips(t), 0)}</span>${h.map(t => tileSvg(t.a, t.b, true)).join('') || '<span>out!</span>'}</div>`).join('');
   $('res-scores').textContent = scores.map((s, i) => `${NAMES[i]} ${s}`).join(' · ') + ` · to ${target}`;
   $('next').textContent = matchOver ? 'New match' : 'Next round';
@@ -196,8 +199,8 @@ function render() {
   const st = $('status');
   const covered = hot() && !$('cover').hidden;
   st.textContent = covered ? `Pass the device to ${NAMES[turn]}` : round.over ? 'Round over' : isHuman(turn) ? (!round.chain.length ? `${hot() ? NAMES[turn] : 'You'} open…` : legalPlays(round).length ? (selected ? 'Choose an end' : 'Your turn') : canDraw(round) ? 'Nothing fits: draw a tile' : 'Nothing fits: passing') : `${NAMES[turn]} is thinking…`;
-  $('yard').textContent = settings.variant === 'draw' ? `Boneyard ${round.boneyard.length}` : 'Block game';
-  $('scores').textContent = scores.map((s, i) => `${i === 0 && !hot() ? 'You' : NAMES[i]} ${s}`).join(' · ') + ` / ${settings.target}`;
+  $('yard').textContent = settings.variant === 'block' ? 'Block game' : `${settings.variant === 'fives' ? 'All Fives · ' : ''}Boneyard ${round.boneyard.length}`;
+  $('scores').textContent = scores.map((s, i) => `${i === 0 && !hot() ? 'You' : NAMES[i]} ${s + (round.bank?.[i] ?? 0)}`).join(' · ') + ` / ${settings.target}`;
   // hand
   const playable = new Set(human ? legalPlays(round).map(p => tileId(p.tile)) : []);
   const hand = round.hands[viewer()].slice().sort((a, b) => pips(a) - pips(b) || a.a - b.a);
@@ -228,7 +231,7 @@ function restore() {
     const raw = localStorage.getItem(GKEY); if (!raw) return;
     const g = JSON.parse(raw);
     Object.assign(settings, g.snap);
-    round = { ...g.r, missing: g.r.missing.map((m: number[]) => new Set(m)) };
+    round = { ...g.r, bank: g.r.bank ?? Array(g.r.players).fill(0), lastScore: 0, missing: g.r.missing.map((m: number[]) => new Set(m)) };
     scores = g.scores; NAMES = hot() ? ['Player 1', 'Player 2'] : BOT_NAMES;
     started = true; restored = true; busy = true; coverKey = '';
     $('app').hidden = false; render();
@@ -294,7 +297,7 @@ function refreshMenu() {
   $('hot-wrap').hidden = settings.players !== 2;
   $('level-wrap').hidden = hot();
   $('play').textContent = started ? 'New match with these settings' : 'Deal';
-  $('records').textContent = record.w + record.l ? `Matches: ${record.w} won · ${record.l} lost` : (settings.variant === 'draw' && settings.players === 4 ? 'With 4 players all 28 tiles are dealt, so there is nothing to draw.' : '');
+  $('records').textContent = record.w + record.l ? `Matches: ${record.w} won · ${record.l} lost` : (settings.variant !== 'block' && settings.players === 4 ? 'With 4 players all 28 tiles are dealt, so there is nothing to draw.' : '');
   const pr = getPrefs();
   $('music').setAttribute('aria-pressed', String(pr.music)); $('sfx').setAttribute('aria-pressed', String(pr.sfx));
   $('snd').setAttribute('aria-pressed', String(pr.music || pr.sfx));

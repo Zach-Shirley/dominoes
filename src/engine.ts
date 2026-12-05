@@ -1,6 +1,6 @@
 // Double-six dominoes: Block and Draw. Pure logic, no DOM.
 export interface Tile { a: number; b: number }
-export type Variant = 'block' | 'draw';
+export type Variant = 'block' | 'draw' | 'fives';
 export type Level = 'easy' | 'medium' | 'hard';
 
 export const tileId = (t: Tile) => Math.min(t.a, t.b) * 7 + Math.max(t.a, t.b);
@@ -36,10 +36,20 @@ export interface Round {
   winner: number | null;      // player who went out or won the block, null when tied
   blocked: boolean;
   gain: number;               // points the winner collects this round
+  bank: number[];             // All Fives: points scored by plays during the round
+  lastScore: number;          // All Fives: points the most recent play scored
   missing: Set<number>[];     // inference: values each player has been seen unable to play on
   log: string[];
 }
 
+/** All Fives: sum of the open ends (a double at an end counts both halves). */
+export function endsSum(r: Round): number {
+  if (!r.chain.length) return 0;
+  if (r.chain.length === 1) { const t = r.chain[0].tile; return t.a + t.b; }
+  const start = r.chain[0].tile;
+  const side = (arm: Placed[], face: number) => { const last = arm.length ? arm[arm.length - 1] : null; if (!last) return start.a === start.b ? face * 2 : face; return last.tile.a === last.tile.b ? last.outer * 2 : last.outer; };
+  return side(r.left, start.a) + side(r.right, start.b);
+}
 export function ends(r: Round): [number, number] | null {
   if (!r.chain.length) return null;
   const start = r.chain[0];
@@ -52,7 +62,7 @@ export function deal(players: number, variant: Variant, rnd: () => number = Math
   const set = shuffle(fullSet(), rnd);
   const hands: Tile[][] = [];
   for (let p = 0; p < players; p++) hands.push(set.splice(0, 7));
-  const boneyard = variant === 'draw' ? set : [];   // block dominoes keeps the rest face down and unused
+  const boneyard = variant !== 'block' ? set : [];   // block dominoes keeps the rest face down and unused
   // starter: highest double, otherwise highest tile
   let starter = 0, best = -1, bestTile: Tile | null = null;
   hands.forEach((h, p) => h.forEach(t => {
@@ -62,7 +72,7 @@ export function deal(players: number, variant: Variant, rnd: () => number = Math
   void bestTile;
   return {
     variant, players, hands, boneyard, chain: [], left: [], right: [], turn: forcedStarter ?? starter, passes: 0,
-    starter: forcedStarter ?? starter, over: false, winner: null, blocked: false, gain: 0,
+    starter: forcedStarter ?? starter, over: false, winner: null, blocked: false, gain: 0, bank: Array(players).fill(0), lastScore: 0,
     missing: Array.from({ length: players }, () => new Set<number>()), log: [],
   };
 }
@@ -89,11 +99,11 @@ export function legalPlays(r: Round, player = r.turn): Play[] {
   return out;
 }
 /** If both ends show the same number the two placements are equivalent; collapse them for the UI. */
-export function canDraw(r: Round) { return r.variant === 'draw' && r.boneyard.length > 0 && !r.over && legalPlays(r).length === 0; }
+export function canDraw(r: Round) { return r.variant !== 'block' && r.boneyard.length > 0 && !r.over && legalPlays(r).length === 0; }
 export const mustPass = (r: Round) => !r.over && legalPlays(r).length === 0 && !canDraw(r);
 
 function clone(r: Round): Round {
-  return { ...r, hands: r.hands.map(h => h.slice()), boneyard: r.boneyard.slice(), chain: r.chain.slice(), left: r.left.slice(), right: r.right.slice(), missing: r.missing.map(s => new Set(s)), log: r.log.slice() };
+  return { ...r, hands: r.hands.map(h => h.slice()), boneyard: r.boneyard.slice(), chain: r.chain.slice(), left: r.left.slice(), right: r.right.slice(), missing: r.missing.map(s => new Set(s)), log: r.log.slice(), bank: r.bank.slice() };
 }
 
 export function play(r0: Round, p: Play): Round {
@@ -115,6 +125,8 @@ export function play(r0: Round, p: Play): Round {
     r.chain.push(placed);
   }
   r.passes = 0;
+  r.lastScore = 0;
+  if (r.variant === 'fives') { const sum = endsSum(r); if (sum > 0 && sum % 5 === 0) { r.bank[r.turn] += sum; r.lastScore = sum; } }
   r.log.push(`P${r.turn}:${tileId(t)}`);
   if (hand.length === 0) return finish(r, r.turn, false);
   r.turn = (r.turn + 1) % r.players;
@@ -156,6 +168,7 @@ function finish(r: Round, winner: number, blocked: boolean): Round {
   const others = r.hands.reduce((s, h, i) => (i === winner ? s : s + h.reduce((a, t) => a + pips(t), 0)), 0);
   // when blocked, the winner also gives up their own remaining pips
   r.gain = blocked ? Math.max(0, others - r.hands[winner].reduce((a, t) => a + pips(t), 0)) : others;
+  if (r.variant === 'fives') r.gain = Math.round(r.gain / 5) * 5;
   return r;
 }
 
@@ -163,7 +176,8 @@ function finish(r: Round, winner: number, blocked: boolean): Round {
 export function botChoose(r: Round, level: Level, rnd: () => number = Math.random): Play {
   const plays = legalPlays(r);
   if (plays.length === 1) return plays[0];
-  if (level === 'easy') return plays[Math.floor(rnd() * plays.length)];
+  if (level === 'easy' && r.variant !== 'fives') return plays[Math.floor(rnd() * plays.length)];
+  if (level === 'easy' && rnd() < 0.5) return plays[Math.floor(rnd() * plays.length)];
   const hand = r.hands[r.turn];
   const e = ends(r)!;
   const suitCount = Array(7).fill(0);
@@ -173,7 +187,9 @@ export function botChoose(r: Round, level: Level, rnd: () => number = Math.rando
     const t = p.tile;
     const matchEnd = p.side === 'left' ? e[0] : e[1];
     const outer = t.a === matchEnd ? t.b : t.a;
-    let s = pips(t) * 1.0 + (isDouble(t) ? 4 : 0) + rnd() * (level === 'medium' ? 3 : 0.2);
+    let fivesBonus = 0;
+    if (r.variant === 'fives') { const sim = play(r, p); fivesBonus = sim.lastScore * (level === 'easy' ? 0 : 1.2); }
+    let s = fivesBonus + pips(t) * 1.0 + (isDouble(t) ? 4 : 0) + rnd() * (level === 'medium' ? 3 : 0.2);
     if (level === 'hard') {
       // keep a suit we hold plenty of; expose numbers opponents cannot play on
       s += suitCount[outer] * 1.2;

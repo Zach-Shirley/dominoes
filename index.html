@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#06100f" />
-    <meta name="description" content="Block and Draw dominoes with a double-six set. Play 2 to 4 players against bots." />
+    <meta name="description" content="Block, Draw and All Fives dominoes with a double-six set. Play 2 to 4 players against bots." />
     <meta property="og:title" content="Dominoes" />
     <meta property="og:description" content="Dark, glossy double-six dominoes: Block and Draw, with bots at three levels." />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -38,6 +38,7 @@
         <div class="seg" id="seg-variant">
           <button type="button" data-v="block" aria-pressed="false">Block</button>
           <button type="button" data-v="draw" aria-pressed="true">Draw</button>
+          <button type="button" data-v="fives" aria-pressed="false">All Fives</button>
         </div>
         <div class="label">Players</div>
         <div class="seg" id="seg-players">
@@ -81,7 +82,7 @@
         <ol class="how">
           <li>Each player is dealt 7 tiles. The player with the highest double starts, playing it automatically.</li>
           <li>On your turn, play a tile that has a number matching either open end of the chain.</li>
-          <li><b>Draw:</b> if you cannot play, draw from the boneyard until you can. <b>Block:</b> no drawing, you simply pass.</li>
+          <li><b>Draw:</b> if you cannot play, draw from the boneyard until you can. <b>Block:</b> no drawing, you simply pass. <b>All Fives:</b> draw rules, and whenever the two open ends add up to a multiple of 5 you score that total (a double at an end counts both halves).</li>
           <li>Empty your hand to win the round and score every pip left in the other hands. If everyone is stuck, the lowest hand wins the difference.</li>
           <li>First to the target score wins the match.</li>
           <li>If a tile fits both ends, tap it, then tap the glowing end where it should go.</li>

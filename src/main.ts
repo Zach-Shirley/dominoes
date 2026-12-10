@@ -48,7 +48,7 @@ function tileSvg(a: number, b: number, horizontal: boolean, cls = ''): string {
 }
 
 // ---------- chain layout ----------
-const N = 7, HALF = 3;   // slots per full row and slots either side of the start tile on the first row
+let N = 7, HALF = 3;   // slots per full row and slots either side of the start tile on the first row
 interface Pos { slot: number; row: number; dir: 1 | -1 }
 function armPos(arm: 'left' | 'right', k: number): Pos {
   // k is 1-based index along the arm
@@ -62,8 +62,10 @@ function armPos(arm: 'left' | 'right', k: number): Pos {
 
 function renderChain(showSlots: boolean) {
   const svg = $('chain') as unknown as SVGSVGElement;
+  const box = (svg.parentElement as HTMLElement).getBoundingClientRect();
+  HALF = box.width < box.height * 0.9 ? 2 : 3; N = HALF * 2 + 1;   // tall table (phone): shorter rows, bigger tiles
   const parts: string[] = [];
-  let minRow = 0, maxRow = 0;
+  let minRow = 0, maxRow = 0, reach = 0;
   const place = (p: Placed, pos: Pos, isNew: boolean) => {
     const double = p.tile.a === p.tile.b;
     const cx = pos.slot * 2, cy = pos.row * 2;
@@ -76,7 +78,7 @@ function renderChain(showSlots: boolean) {
     } else {
       parts.push(`<g transform="translate(${cx - 1} ${cy - 0.5})" class="${cls}">${tileInner(left, right, true)}</g>`);
     }
-    minRow = Math.min(minRow, pos.row); maxRow = Math.max(maxRow, pos.row);
+    minRow = Math.min(minRow, pos.row); maxRow = Math.max(maxRow, pos.row); reach = Math.max(reach, Math.abs(pos.slot));
   };
   if (round.chain.length) {
     place(round.chain[0], { slot: 0, row: 0, dir: 1 }, round.chain.length === 1);
@@ -91,11 +93,12 @@ function renderChain(showSlots: boolean) {
         const pos = armPos(side, arm.length + 1);
         const val = side === 'left' ? e[0] : e[1];
         parts.push(`<g class="slot" data-side="${side}" transform="translate(${pos.slot * 2 - 1} ${pos.row * 2 - 0.5})"><rect width="2" height="1" rx="0.16"/><text x="1" y="0.5">${val}</text></g>`);
-        minRow = Math.min(minRow, pos.row); maxRow = Math.max(maxRow, pos.row);
+        minRow = Math.min(minRow, pos.row); maxRow = Math.max(maxRow, pos.row); reach = Math.max(reach, Math.abs(pos.slot));
       }
     }
   }
-  const x0 = -(HALF * 2 + 1.4), w = (HALF * 2 + 1.4) * 2;
+  const halfW = Math.max(4.4, reach * 2 + 1.4);
+  const x0 = -halfW, w = halfW * 2;
   const y0 = minRow * 2 - 1.4, h = Math.max(4.4, (maxRow - minRow) * 2 + 2.8);
   svg.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`);
   svg.innerHTML = `<defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf5"/><stop offset="1" stop-color="#d9d3bf"/></linearGradient></defs>` + parts.join('') || `<text x="0" y="0" fill="rgba(255,255,255,0.3)" font-size="0.9" text-anchor="middle">Dealing…</text>`;
@@ -124,6 +127,7 @@ function banner(text: string, color = '#fff') { const b = $('banner'); b.textCon
 async function step() {
   const myGen = gen;
   while (!round.over) {
+    while (!$('menu').hidden && myGen === gen) await sleep(250);
     if (myGen !== gen) return;
     const p = round.turn;
     const human = isHuman(p);
@@ -145,6 +149,7 @@ async function step() {
     // bot
     busy = true; render();
     await sleep(650 + Math.random() * 350); if (myGen !== gen) return;
+    if (!$('menu').hidden) continue;
     if (legalPlays(round).length) { commit(botChoose(round, settings.level)); }
     else if (canDraw(round)) { round = drawTile(round); play('draw'); render(); await sleep(300); }
     else { banner(`${NAMES[p]} passes`); play('pass'); round = enginePass(round); render(); await sleep(450); }
@@ -163,6 +168,7 @@ function endRound() {
   const w = round.winner;
   round.bank.forEach((b, i) => { scores[i] += b; });
   if (w !== null) scores[w] += round.gain;
+  $('scores').textContent = scores.map((s, i) => `${i === 0 && !hot() ? 'You' : NAMES[i]} ${s}`).join(' · ') + ` / ${settings.target}`;
   const target = settings.target;
   const top = Math.max(...scores);
   matchOver = top >= target;
@@ -264,7 +270,7 @@ $('draw').addEventListener('click', () => {
   if (legalPlays(round).length === 0 && !canDraw(round)) void step();
 });
 window.addEventListener('keydown', e => {
-  if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape') { if (!$('how').hidden) $('how').hidden = true; else if (started) $('menu').hidden = true; } return; }
+  if (!$('menu').hidden || !$('how').hidden) { if (e.key === 'Escape') { if (!$('how').hidden) $('how').hidden = true; else if (started) closeMenu(); } return; }
   if (!$('result').hidden) return;
   if (e.key === 'd' || e.key === 'D') { $('draw').click(); return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -303,10 +309,16 @@ function refreshMenu() {
   $('snd').setAttribute('aria-pressed', String(pr.music || pr.sfx));
   localStorage.setItem(SKEY, JSON.stringify(settings));
 }
-function openMenu() { refreshMenu(); $('resume').hidden = !started; $('menu').hidden = false; ($('play') as HTMLElement).focus(); }
+let snapshot: Settings | null = null;
+function closeMenu() {
+  if (snapshot) Object.assign(settings, snapshot);
+  snapshot = null; $('menu').hidden = true; localStorage.setItem(SKEY, JSON.stringify(settings));
+  if (restored) { restored = false; busy = false; void step(); }
+}
+function openMenu() { if (started) snapshot = { ...settings }; refreshMenu(); $('resume').hidden = !started; $('menu').hidden = false; ($('play') as HTMLElement).focus(); }
 $('menu-btn').addEventListener('click', openMenu);
-$('resume').addEventListener('click', () => { $('menu').hidden = true; if (restored) { restored = false; busy = false; void step(); } });
-$('play').addEventListener('click', () => { unlock(); play('click'); $('menu').hidden = true; $('app').hidden = false; startMatch(); localStorage.setItem('dominoes.seenHow', '1'); });
+$('resume').addEventListener('click', closeMenu);
+$('play').addEventListener('click', () => { snapshot = null; restored = false; unlock(); play('click'); $('menu').hidden = true; $('app').hidden = false; startMatch(); localStorage.setItem('dominoes.seenHow', '1'); });
 $('how-btn').addEventListener('click', () => { $('how').hidden = false; });
 $('how-close').addEventListener('click', () => { $('how').hidden = true; });
 $('music').addEventListener('click', () => { unlock(); setMusic(!getPrefs().music); refreshMenu(); });
@@ -315,6 +327,7 @@ $('snd').addEventListener('click', () => { unlock(); const on = getPrefs().music
 
 restore();
 openMenu();
+window.addEventListener('resize', () => { if (started && !round.over) renderChain(true); });
 if (!localStorage.getItem('dominoes.seenHow')) $('how').hidden = false;
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));

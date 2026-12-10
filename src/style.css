@@ -30,7 +30,7 @@ body { background: radial-gradient(900px 600px at 12% -10%, rgba(43, 181, 138, 0
 @keyframes pulse { from { box-shadow: 0 6px 20px rgba(62, 224, 168, 0.2); } to { box-shadow: 0 6px 30px rgba(62, 224, 168, 0.7); } }
 .hand { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; padding: 4px 0 2px; }
 .t { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 10px; transition: transform 0.12s; line-height: 0; }
-.t svg { width: clamp(30px, 8.2vw, 46px); height: auto; display: block; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5)); }
+.t svg { width: clamp(40px, 11vw, 50px); height: auto; display: block; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5)); }
 .t.dim { opacity: 0.38; cursor: default; }
 .t.can { transform: translateY(-6px); } .t.can svg { filter: drop-shadow(0 0 8px rgba(255, 209, 102, 0.9)); }
 .t.sel { transform: translateY(-14px); } .t.sel svg { filter: drop-shadow(0 0 12px rgba(62, 224, 168, 1)); }
@@ -46,3 +46,4 @@ body { background: radial-gradient(900px 600px at 12% -10%, rgba(43, 181, 138, 0
 .banner { text-shadow: 0 0 18px rgba(62, 224, 168, 0.9), 0 2px 0 #06100f; }
 .overlay.cover { background: #06100f; backdrop-filter: none; }
 .banner { padding: 6px 20px; border-radius: 999px; background: rgba(6, 16, 15, 0.72); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px); }
+@media (max-height: 640px) { .t svg { width: 34px; } }
